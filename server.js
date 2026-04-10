@@ -13,21 +13,29 @@ const app  = express();
 const PORT = process.env.PORT || 3001;
 
 // ─── YouTube Cookies Setup ────────────────────────────────────────────────────
-// Supports two sources (checked in order):
-//   1. Render Secret File: mounted at /etc/secrets/yt-cookies.txt  ← preferred
-//   2. YT_COOKIES env var: written to /tmp/yt-cookies.txt          ← fallback
 const SECRET_FILE_PATH = '/etc/secrets/yt-cookies.txt';
 const TMP_COOKIES_PATH = '/tmp/yt-cookies.txt';
 
 let activeCookiesPath = '';
 
+function writeCookies(rawContent) {
+  // Normalize CRLF → LF  (Windows line endings break yt-dlp's cookie parser)
+  const clean = rawContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  fs.writeFileSync(TMP_COOKIES_PATH, clean, 'utf8');
+  return TMP_COOKIES_PATH;
+}
+
 if (fs.existsSync(SECRET_FILE_PATH)) {
-  activeCookiesPath = SECRET_FILE_PATH;
-  console.log('[cookies] Loaded from Render Secret File ✅');
+  try {
+    const raw = fs.readFileSync(SECRET_FILE_PATH, 'utf8');
+    activeCookiesPath = writeCookies(raw);
+    console.log('[cookies] Loaded from Render Secret File ✅ (line endings normalized)');
+  } catch (e) {
+    console.warn('[cookies] Failed to read Secret File:', e.message);
+  }
 } else if (process.env.YT_COOKIES) {
   try {
-    fs.writeFileSync(TMP_COOKIES_PATH, process.env.YT_COOKIES, 'utf8');
-    activeCookiesPath = TMP_COOKIES_PATH;
+    activeCookiesPath = writeCookies(process.env.YT_COOKIES);
     console.log('[cookies] Loaded from YT_COOKIES env var ✅');
   } catch (e) {
     console.warn('[cookies] Failed to write cookies:', e.message);
