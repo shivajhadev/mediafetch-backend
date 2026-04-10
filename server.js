@@ -13,21 +13,30 @@ const app  = express();
 const PORT = process.env.PORT || 3001;
 
 // ─── YouTube Cookies Setup ────────────────────────────────────────────────────
-// If YT_COOKIES env var is set (Netscape cookies.txt format), write to disk so
-// yt-dlp can authenticate and bypass bot detection on server IPs.
-const COOKIES_PATH = '/tmp/yt-cookies.txt';
-if (process.env.YT_COOKIES) {
+// Supports two sources (checked in order):
+//   1. Render Secret File: mounted at /etc/secrets/yt-cookies.txt  ← preferred
+//   2. YT_COOKIES env var: written to /tmp/yt-cookies.txt          ← fallback
+const SECRET_FILE_PATH = '/etc/secrets/yt-cookies.txt';
+const TMP_COOKIES_PATH = '/tmp/yt-cookies.txt';
+
+let activeCookiesPath = '';
+
+if (fs.existsSync(SECRET_FILE_PATH)) {
+  activeCookiesPath = SECRET_FILE_PATH;
+  console.log('[cookies] Loaded from Render Secret File ✅');
+} else if (process.env.YT_COOKIES) {
   try {
-    fs.writeFileSync(COOKIES_PATH, process.env.YT_COOKIES, 'utf8');
-    console.log('[cookies] YouTube cookies loaded from env var ✅');
+    fs.writeFileSync(TMP_COOKIES_PATH, process.env.YT_COOKIES, 'utf8');
+    activeCookiesPath = TMP_COOKIES_PATH;
+    console.log('[cookies] Loaded from YT_COOKIES env var ✅');
   } catch (e) {
-    console.warn('[cookies] Failed to write cookies file:', e.message);
+    console.warn('[cookies] Failed to write cookies:', e.message);
   }
 } else {
-  console.log('[cookies] No YT_COOKIES env var set — running without cookies');
+  console.log('[cookies] No cookies found — running without auth (may hit bot detection)');
 }
-// Export so routes can check
-process.env.COOKIES_PATH = fs.existsSync(COOKIES_PATH) ? COOKIES_PATH : '';
+
+process.env.COOKIES_PATH = activeCookiesPath;
 
 // ─── Trust Proxy (needed on Render / Railway behind reverse proxy) ─────────────
 app.set('trust proxy', 1);
