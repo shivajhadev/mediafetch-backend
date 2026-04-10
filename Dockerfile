@@ -1,4 +1,4 @@
-# ─── MediaFetch Backend — Docker Image ────────────────────────────────────────
+# ─── Shiyos Media Backend — Docker Image ────────────────────────────────────────
 # Base: Node.js 20 on Debian Bookworm (has apt, python3, pip)
 FROM node:20-bookworm-slim
 

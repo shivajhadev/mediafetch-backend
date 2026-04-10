@@ -33,9 +33,9 @@ router.post('/', async (req, res) => {
   //   auth: { user: 'your@gmail.com', pass: 'your_app_password' }
   // });
   // await transporter.sendMail({
-  //   from: `"MediaFetch Support" <your@gmail.com>`,
+  //   from: `"Shiyos Media Support" <your@gmail.com>`,
   //   to: SUPPORT_EMAIL,
-  //   subject: `[MediaFetch Support] from ${name || email}`,
+  //   subject: `[Shiyos Media Support] from ${name || email}`,
   //   text: `Name: ${name || 'Not provided'}\nEmail: ${email}\n\nMessage:\n${message}`
   // });
   // ─────────────────────────────────────────────────────────────────────────

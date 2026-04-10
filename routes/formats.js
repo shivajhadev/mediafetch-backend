@@ -2,6 +2,14 @@ const express = require('express');
 const { execFile } = require('child_process');
 const router = express.Router();
 
+// ─── Resolve yt-dlp command ───────────────────────────────────────────────────
+// On Windows, winget installs yt-dlp to a user-local dir.
+// We support multiple invocation strategies: yt-dlp cmd, python module, full path.
+function getYtdlpCommand() {
+  // Primary: yt-dlp is in PATH (works after winget install + shell restart)
+  return 'yt-dlp';
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function isValidYouTubeUrl(url) {
@@ -44,21 +52,24 @@ function formatViewCount(count) {
 
 function buildFormats(rawFormats) {
   const videoQualities = {};
-  const audioQualities = {};
 
-  // Video: group by height, keep best vcodec per height
+  // Video: group by height, keep best format per height
   for (const f of rawFormats) {
     if (!f.vcodec || f.vcodec === 'none') continue;
     if (!f.height) continue;
     const key = `${f.height}p`;
     const existing = videoQualities[key];
-    if (!existing || (f.filesize || 0) > (existing.filesize || 0)) {
+    if (!existing || (f.filesize || f.filesize_approx || 0) > (existing.filesize || 0)) {
       videoQualities[key] = {
         quality: f.height >= 2160 ? '4K (2160p)' : f.height >= 1440 ? '1440p' : `${f.height}p`,
         label: key,
         height: f.height,
         formatId: f.format_id,
-        size: f.filesize ? formatBytes(f.filesize) : (f.filesize_approx ? formatBytes(f.filesize_approx) : 'Est.'),
+        size: f.filesize
+          ? formatBytes(f.filesize)
+          : f.filesize_approx
+          ? formatBytes(f.filesize_approx)
+          : '~Est.',
         type: 'video',
         ext: f.ext || 'mp4',
         filesize: f.filesize || f.filesize_approx || 0
@@ -67,26 +78,25 @@ function buildFormats(rawFormats) {
   }
 
   // Sort video qualities high to low
-  const videoFormats = Object.values(videoQualities)
-    .sort((a, b) => b.height - a.height);
+  const videoFormats = Object.values(videoQualities).sort((a, b) => b.height - a.height);
 
-  // Audio: MP3 equivalents
-  const audioBitrates = [
-    { label: '320kbps', abr: 320, formatId: 'bestaudio/best' },
-    { label: '256kbps', abr: 256, formatId: 'bestaudio/best' },
-    { label: '192kbps', abr: 192, formatId: 'bestaudio/best' },
-    { label: '128kbps', abr: 128, formatId: 'bestaudio/best' }
+  // Audio: standard MP3 quality options
+  const audioOptions = [
+    { label: '320kbps', abr: 320 },
+    { label: '256kbps', abr: 256 },
+    { label: '192kbps', abr: 192 },
+    { label: '128kbps', abr: 128 }
   ];
 
-  // Try to estimate audio size from best audio format
+  // Estimate size from best available audio stream
   const bestAudio = rawFormats
     .filter(f => f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none'))
     .sort((a, b) => (b.abr || 0) - (a.abr || 0))[0];
 
-  const audioFormats = audioBitrates.map(ab => ({
+  const audioFormats = audioOptions.map(ab => ({
     quality: ab.label,
     label: ab.label,
-    formatId: `bestaudio/best`,
+    formatId: 'bestaudio/best',
     abr: ab.abr,
     size: bestAudio && bestAudio.filesize
       ? formatBytes(Math.round(bestAudio.filesize * (ab.abr / (bestAudio.abr || 128))))
@@ -96,6 +106,32 @@ function buildFormats(rawFormats) {
   }));
 
   return { videoFormats, audioFormats };
+}
+
+// ─── Run yt-dlp with fallback ─────────────────────────────────────────────────
+function runYtdlp(args, callback) {
+  const cmd = getYtdlpCommand();
+  console.log(`[yt-dlp] Running: ${cmd} ${args.join(' ')}`);
+
+  execFile(
+    cmd,
+    args,
+    { maxBuffer: 50 * 1024 * 1024, timeout: 90000 },
+    (err, stdout, stderr) => {
+      if (err && (err.code === 'ENOENT' || String(err.message).includes('not recognized'))) {
+        // Fallback: try via python module
+        console.log('[yt-dlp] Fallback: using python -m yt_dlp');
+        execFile(
+          'python',
+          ['-m', 'yt_dlp', ...args],
+          { maxBuffer: 50 * 1024 * 1024, timeout: 90000 },
+          callback
+        );
+      } else {
+        callback(err, stdout, stderr);
+      }
+    }
+  );
 }
 
 // ─── POST /api/formats ────────────────────────────────────────────────────────
@@ -111,23 +147,25 @@ router.post('/', async (req, res) => {
 
   try {
     const info = await new Promise((resolve, reject) => {
-      execFile(
-        'yt-dlp',
+      runYtdlp(
         [
           '--dump-json',
           '--no-playlist',
           '--no-warnings',
+          '--extractor-args', 'youtube:skip=dash,hls',
           url
         ],
-        { maxBuffer: 50 * 1024 * 1024, timeout: 60000 },
         (err, stdout, stderr) => {
           if (err) {
             console.error('[yt-dlp error]', stderr || err.message);
             return reject(new Error(stderr || err.message));
           }
           try {
-            resolve(JSON.parse(stdout));
+            // yt-dlp may output multiple JSON objects for playlists; take the first
+            const lines = stdout.split('\n').filter(l => l.trim().startsWith('{'));
+            resolve(JSON.parse(lines[0]));
           } catch (parseErr) {
+            console.error('[parse error]', parseErr.message, 'stdout[:200]:', stdout.slice(0, 200));
             reject(new Error('Failed to parse yt-dlp output.'));
           }
         }
@@ -155,13 +193,21 @@ router.post('/', async (req, res) => {
   } catch (err) {
     console.error('[/api/formats error]', err.message);
 
-    if (err.message.includes('is not recognized') || err.message.includes('ENOENT')) {
+    const msg = err.message || '';
+
+    if (msg.includes('is not recognized') || msg.includes('ENOENT') || msg.includes('No such file')) {
       return res.status(500).json({
-        error: 'yt-dlp is not installed or not found in PATH. Please install it first. See README.md.'
+        error: 'yt-dlp is not installed or not found in PATH. Run: winget install yt-dlp.yt-dlp'
       });
     }
-    if (err.message.includes('Video unavailable') || err.message.includes('Private video')) {
+    if (msg.includes('Video unavailable') || msg.includes('Private video')) {
       return res.status(400).json({ error: 'This video is private or unavailable.' });
+    }
+    if (msg.includes('Sign in') || msg.includes('age')) {
+      return res.status(400).json({ error: 'This video requires sign-in (age-restricted). Cannot download.' });
+    }
+    if (msg.includes('copyright') || msg.includes('removed')) {
+      return res.status(400).json({ error: 'This video has been removed or is unavailable in your region.' });
     }
 
     res.status(500).json({ error: 'Failed to fetch video info. Please check the URL and try again.' });
