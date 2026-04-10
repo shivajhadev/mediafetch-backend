@@ -29,7 +29,7 @@ const SPEED_FLAGS = [
   '--no-part',
   '--no-warnings',
   '--no-playlist',
-  '--extractor-args', 'youtube:player_client=tv_embedded,ios,web',
+  '--extractor-args', 'youtube:player_client=ios,android_vr,tv_embedded,web',
 ];
 
 // Cookies flag — injected at call-time if available

@@ -155,7 +155,7 @@ router.post('/', async (req, res) => {
           '--dump-json',
           '--no-playlist',
           '--no-warnings',
-          '--extractor-args', 'youtube:player_client=tv_embedded,ios,web',
+          '--extractor-args', 'youtube:player_client=ios,android_vr,tv_embedded,web',
           ...cookieArgs,
           url
         ],
