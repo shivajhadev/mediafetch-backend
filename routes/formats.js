@@ -155,8 +155,7 @@ router.post('/', async (req, res) => {
           '--dump-json',
           '--no-playlist',
           '--no-warnings',
-          '--extractor-args', 'youtube:player_client=ios,web',
-          '--user-agent', 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)',
+          '--extractor-args', 'youtube:player_client=tv_embedded,ios,web',
           ...cookieArgs,
           url
         ],
@@ -208,8 +207,11 @@ router.post('/', async (req, res) => {
     if (msg.includes('Video unavailable') || msg.includes('Private video')) {
       return res.status(400).json({ error: 'This video is private or unavailable.' });
     }
-    if (msg.includes('Sign in') || msg.includes('age')) {
-      return res.status(400).json({ error: 'This video requires sign-in (age-restricted). Cannot download.' });
+    if (msg.includes('age') && !msg.includes('Sign in')) {
+      return res.status(400).json({ error: 'This video is age-restricted and cannot be downloaded.' });
+    }
+    if (msg.includes('Sign in') || msg.includes('confirm you') || msg.includes('bot')) {
+      return res.status(400).json({ error: 'YouTube bot detection triggered. Try a different video or wait a moment.' });
     }
     if (msg.includes('copyright') || msg.includes('removed')) {
       return res.status(400).json({ error: 'This video has been removed or is unavailable in your region.' });

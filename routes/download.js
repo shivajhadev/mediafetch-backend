@@ -21,16 +21,15 @@ const FULL_PATH = getFullPath();
 
 // ─── Speed flags for every yt-dlp invocation ──────────────────────────────────
 const SPEED_FLAGS = [
-  '--concurrent-fragments', '16',   // 16 parallel fragment downloads
-  '--http-chunk-size', '10M',       // 10 MB per HTTP request
+  '--concurrent-fragments', '16',
+  '--http-chunk-size', '10M',
   '--buffer-size', '16K',
   '--retries', '5',
   '--fragment-retries', '5',
   '--no-part',
   '--no-warnings',
   '--no-playlist',
-  '--extractor-args', 'youtube:player_client=ios,web',
-  '--user-agent', 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)',
+  '--extractor-args', 'youtube:player_client=tv_embedded,ios,web',
 ];
 
 // Cookies flag — injected at call-time if available
