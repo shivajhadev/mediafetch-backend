@@ -152,7 +152,9 @@ router.post('/', async (req, res) => {
           '--dump-json',
           '--no-playlist',
           '--no-warnings',
-          '--extractor-args', 'youtube:skip=dash,hls',
+          '--extractor-args', 'youtube:player_client=android,web',
+          '--user-agent', 'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          '--add-header', 'Accept-Language:en-US,en;q=0.9',
           url
         ],
         (err, stdout, stderr) => {
