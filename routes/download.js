@@ -29,10 +29,15 @@ const SPEED_FLAGS = [
   '--no-part',
   '--no-warnings',
   '--no-playlist',
-  '--extractor-args', 'youtube:player_client=android,web',
-  '--user-agent', 'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-  '--add-header', 'Accept-Language:en-US,en;q=0.9',
+  '--extractor-args', 'youtube:player_client=ios,web',
+  '--user-agent', 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)',
 ];
+
+// Cookies flag — injected at call-time if available
+function getCookieArgs() {
+  const p = process.env.COOKIES_PATH || '';
+  return p ? ['--cookies', p] : [];
+}
 
 // ─── Helper: spawn yt-dlp with env ─────────────────────────────────────────────
 function ytdlpSpawn(args, opts = {}) {
@@ -48,6 +53,7 @@ function downloadStream(format, tmpBasePath, url) {
   return new Promise((resolve, reject) => {
     const proc = ytdlpSpawn([
       ...SPEED_FLAGS,
+      ...getCookieArgs(),
       '-f', format,
       '-o', `${tmpBasePath}.%(ext)s`,
       url,
@@ -126,7 +132,7 @@ router.post('/', async (req, res) => {
     console.log(`[download] AUDIO pipe mode: ${abr}kbps`);
     setHeaders('audio/mpeg', `shiyos_audio_${timestamp}.mp3`);
 
-    const ytdlp = ytdlpSpawn([...SPEED_FLAGS, '-f', 'bestaudio/best', '-o', '-', url]);
+    const ytdlp = ytdlpSpawn([...SPEED_FLAGS, ...getCookieArgs(), '-f', 'bestaudio/best', '-o', '-', url]);
     const ffmpeg = spawn('ffmpeg', [
       '-i', 'pipe:0',
       '-vn',
@@ -163,7 +169,7 @@ router.post('/', async (req, res) => {
     console.log(`[download] PROGRESSIVE pipe mode: ${quality} → format ${fmt}`);
     setHeaders('video/mp4', `shiyos_video_${timestamp}.mp4`);
 
-    const ytdlp = ytdlpSpawn([...SPEED_FLAGS, '-f', fmt, '-o', '-', url]);
+    const ytdlp = ytdlpSpawn([...SPEED_FLAGS, ...getCookieArgs(), '-f', fmt, '-o', '-', url]);
     ytdlp.stderr.on('data', d => process.stdout.write(d.toString()));
     ytdlp.stdout.pipe(res);
 

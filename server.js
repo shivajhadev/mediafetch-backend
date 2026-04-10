@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
 const rateLimit = require('express-rate-limit');
 
 const formatsRouter  = require('./routes/formats');
@@ -10,6 +11,23 @@ const paymentRouter  = require('./routes/payment');
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
+
+// ─── YouTube Cookies Setup ────────────────────────────────────────────────────
+// If YT_COOKIES env var is set (Netscape cookies.txt format), write to disk so
+// yt-dlp can authenticate and bypass bot detection on server IPs.
+const COOKIES_PATH = '/tmp/yt-cookies.txt';
+if (process.env.YT_COOKIES) {
+  try {
+    fs.writeFileSync(COOKIES_PATH, process.env.YT_COOKIES, 'utf8');
+    console.log('[cookies] YouTube cookies loaded from env var ✅');
+  } catch (e) {
+    console.warn('[cookies] Failed to write cookies file:', e.message);
+  }
+} else {
+  console.log('[cookies] No YT_COOKIES env var set — running without cookies');
+}
+// Export so routes can check
+process.env.COOKIES_PATH = fs.existsSync(COOKIES_PATH) ? COOKIES_PATH : '';
 
 // ─── Trust Proxy (needed on Render / Railway behind reverse proxy) ─────────────
 app.set('trust proxy', 1);
